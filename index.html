@@ -58,7 +58,36 @@ async function enter(user,n,code){const ref=fs.doc('users/'+user.uid);let p=(awa
  const adm=(await fs.doc('admins/'+user.uid).get()).exists;
  if(p.name=='admin'&&!adm)throw{m:'관리자 등록이 필요해요. admins 컬렉션에 이 ID의 문서를 만들어 주세요: '+user.uid};
  me=adm?'admin':p.name;mySes=db.ses[me]||'';msg='';render();listen()}
-async function alertMsg(t){msg=t;$('msg').textContent=t}
+async function login(){const n=$('n').value.trim(),pw=$('pw').value,code=$('code').value.trim();
+ if(!n||n.includes('/')||pw.length<6)return alertMsg('이름과 6자 이상의 비밀번호를 입력해 주세요.');
+ const mail='u'+Array.from(new TextEncoder().encode(n),b=>b.toString(16).padStart(2,'0')).join('')+'@zema.example';
+ busy=true;alertMsg('확인 중이에요…');
+ try{let c;try{c=await auth.signInWithEmailAndPassword(mail,pw)}catch(e){if(!code)throw{m:'비밀번호가 틀렸거나, 처음이라면 가입 코드가 필요해요.'};
+   try{c=await auth.createUserWithEmailAndPassword(mail,pw)}catch(x){throw{m:x.code=='auth/email-already-in-use'?'비밀번호가 달라요.':'가입하지 못했어요: '+x.code}}}
+  await enter(c.user,n,code)}catch(e){alertMsg(e.m||'로그인하지 못했어요: '+e.code)}busy=false}
+function logout(){stop.forEach(f=>f());stop=[];db.books=[];db.teams=[];last={books:{},teams:{}};me=null;edit=null;msg='';auth.signOut();render()}
+auth.onAuthStateChanged(u=>{if(u&&!me&&!busy)enter(u).catch(e=>alertMsg(e.m||e.code))});
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),day=s=>new Date(s+'T12:00'),add=(s,n)=>{const d=day(s);d.setDate(d.getDate()+n);return iso(d)};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),min=t=>t.slice(0,2)*60+ +t.slice(3);
+let me,info=null,sel=iso(new Date()),kind='solo',edit=null,pending='',mySes='보컬',msg='';
+const $=i=>document.getElementById(i),vals=n=>[...document.querySelectorAll(`[name=${n}]:checked`)].map(e=>e.value);
+const sesOf=u=>u.endsWith('키보드')?'키보드':u;
+const A=b=>Date.parse(b.date)/6e4+min(b.s),Z=b=>Date.parse(b.date)/6e4+min(b.e),over=(a,b)=>A(a)<Z(b)&&A(b)<Z(a);
+const hm=t=>String(t.slice(0,2)%24).padStart(2,'0')+t.slice(2),T=t=>(min(t)>1440?'다음날 ':'')+hm(t);
+const mine=b=>me=='admin'||b.who==me||(b.members||[]).includes(me);
+const canAt=t=>{const l=db.books.filter(x=>A(x)<=t&&t<Z(x));return l.every(x=>!x.team&&(x.who==me||x.allow.includes(mySes)))&&Object.keys(U).some(u=>sesOf(u)==mySes&&l.filter(x=>x.units.includes(u)).length<U[u])};
+const cuts=(b,a,z)=>[...new Set([a,z,...db.books.flatMap(x=>[A(x),Z(x)]).filter(t=>t>a&&t<z)])].sort((x,y)=>x-y);
+function color(b){if(b.team)return'var(--red)';if(b.who==me)return'var(--ac)';return cuts(b,A(b),Z(b)).slice(0,-1).some(canAt)?'var(--green)':'var(--gray)'}
+function paint(b,a,z){if(b.team||b.who==me)return color(b);const p=cuts(b,a,z),pc=t=>(t-a)/(z-a)*100;return`linear-gradient(${p.slice(0,-1).map((t,i)=>`var(--${canAt(t)?'green':'gray'}) ${pc(t)}% ${pc(p[i+1])}%`).join(',')})`}
+function check(n){const o=db.books.filter(b=>b.id!=edit&&over(b,n));
+ if(o.length&&(n.team||o.some(b=>b.team)))return{no:'그 시간에는 이미 예약이 있어요.'};
+ if(n.team)return{};
+ const ses=[...new Set(n.units.map(sesOf))];
+ for(const b of o)for(const s of ses)if(b.who!=me&&!b.allow.includes(s))return{no:b.who+'님이 '+s+' 입장을 허용하지 않았어요.'};
+ for(const u of n.units)for(const t of [A(n),...o.map(A)])if(t>=A(n)&&t<Z(n)&&o.filter(b=>A(b)<=t&&t<Z(b)&&b.units.includes(u)).length>=U[u])return{no:u+' 자리가 찼어요.'};
+ const w=o.find(b=>b.who!=me&&b.units.some(u=>!n.allow.includes(sesOf(u))));
+ return w?{warn:w.who+'님의 세션을 불가로 선택했는데 시간이 겹쳐요.'}:{}}
+function alertMsg(t){msg=t;$('msg').textContent=t}
 function book(){let s=get('s'),e=get('e'),date=$('date').value;
  let gap=(Date.parse($('ed').value||date)-Date.parse(date))/864e5;
  if(!date||!s||!e||min(s)>=1440||gap<0)return alertMsg('날짜와 시간을 확인해 주세요. 시간은 18:00처럼 입력해 주세요.');
