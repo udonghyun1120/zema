@@ -52,7 +52,7 @@ function refresh(){if(!me)return;const q='#app input, #team',key=e=>e.id||e.name
  document.querySelectorAll(q).forEach(e=>old[key(e)]=e.type=='checkbox'?e.checked:e.value);render();
  document.querySelectorAll(q).forEach(e=>{const v=old[key(e)];if(v===undefined)return;if(e.type=='checkbox')e.checked=v;else e.value=v})}
 function listen(){for(const c of ['books','teams','users'])stop.push(fs.collection(c).onSnapshot(s=>{const l=s.docs.map(d=>d.data());
- if(c=='users')db.users=Object.fromEntries(l.map(u=>[u.name,1]));else{db[c]=l.sort((a,b)=>String(a.id).localeCompare(String(b.id)));last[c]=Object.fromEntries(l.map(x=>[x.id,JSON.stringify(x)]))}refresh()},e=>alertMsg('불러오지 못했어요: '+e.code)))}
+ if(c=='users')db.users=Object.fromEntries(l.filter(u=>u.name!='admin').map(u=>[u.name,1]));else{db[c]=l.sort((a,b)=>String(a.id).localeCompare(String(b.id)));last[c]=Object.fromEntries(l.map(x=>[x.id,JSON.stringify(x)]))}refresh()},e=>alertMsg('불러오지 못했어요: '+e.code)))}
 async function enter(user,n,code){const ref=fs.doc('users/'+user.uid);let p=(await ref.get()).data();
  if(!p){if(!n||!code)throw{m:'처음 가입할 때는 가입 코드가 필요해요.'};
   const nr=fs.doc('names/'+n),w=fs.batch();w.set(nr,{uid:user.uid});w.set(ref,{name:n,code});
@@ -115,7 +115,7 @@ function mod(id){pickA=pickZ=null;const b=db.books.find(x=>x.id==id);edit=id;sel
  $('s').value=b.s;$('e').value=hm(b.e);$('ed').value=add(b.date,Math.floor(b.e.slice(0,2)/24));
  if(b.ev){$('title').value=b.team;$('lock').checked=!b.open}else if(b.team)$('team').value=db.teams.findIndex(t=>t.name==b.team);else document.querySelectorAll('[name=unit],[name=allow]').forEach(c=>c.checked=b[c.name=='unit'?'units':'allow'].includes(c.value));$('form').scrollIntoView()}
 function mkteam(){const name=$('tn').value.trim(),members=vals('mem');if(!name||!members.length||db.teams.some(t=>t.name==name))return alertMsg('겹치지 않는 팀명과 팀원을 골라 주세요.');db.teams.push({name,members});save();msg='팀을 만들었어요.';render()}
-function showTeam(i){const t=db.teams[i],can=me=='admin'||t.members.includes(me),all=[...new Set([...t.members,...Object.keys(db.users)])];
+function showTeam(i){const t=db.teams[i],can=me=='admin'||t.members.includes(me),all=[...new Set([...t.members,...Object.keys(db.users)])].filter(u=>u!='admin');
  $('tmn').textContent=t.name+' 팀원';$('tmm').textContent='';$('tms').value='';$('tms').hidden=$('tmsave').hidden=!can;
  $('tml').innerHTML=can?all.map(u=>`<label><input type="checkbox" name="tm" value="${esc(u)}" ${t.members.includes(u)?'checked':''}>${esc(u)}</label>`).join(''):t.members.map(u=>`<span>${esc(u)}</span>`).join('');
  $('tmsave').onclick=()=>{const m=vals('tm');if(!m.length){$('tmm').textContent='팀원이 한 명 이상 있어야 해요.';return}t.members=m;db.books.forEach(b=>{if(!b.ev&&b.team==t.name)b.members=m});save();$('tm').close();render()};
