@@ -1,0 +1,125 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>zema 동방 예약</title>
+<meta name="claude:search" content="공연 동아리 zema의 동아리방 예약 시안. 주간 시간표를 보고 개인연습과 합주를 예약, 수정, 취소한다. 색으로 빈 시간과 참여 가능 여부를 보여주는 캘린더 앱.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Jua&display=swap">
+<style>
+:root{--bg:#f5f3fc;--card:#fff;--fg:#221b3a;--line:#e4e0f2;--ac:#6a48e0;--red:#e4526b;--green:#1f9d78;--gray:#8f8aa3;color-scheme:light dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15112a;--card:#1f1a3a;--fg:#f0edfb;--line:#383158;--ac:#8d70ff}}
+:root[data-theme=dark]{--bg:#15112a;--card:#1f1a3a;--fg:#f0edfb;--line:#383158;--ac:#8d70ff}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 'IBM Plex Sans KR',system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+section{background:var(--card);border-radius:20px;padding:18px;margin-bottom:14px}
+h1,h2{font-family:Jua,system-ui,sans-serif;font-weight:400;margin:0 0 8px}h1{font-size:38px;line-height:1.1;color:var(--ac)}h2{font-size:21px}
+.top h1{margin:0 auto 0 0}.login{margin-top:12vh;text-align:center}.login h1{font-size:64px}.login .row{flex-direction:column;align-items:stretch}
+.now{background:linear-gradient(135deg,#3b2483,#6a48e0);color:#fff;font-size:17px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 13px;max-width:100%;box-sizing:border-box}
+button{cursor:pointer}.p{background:var(--ac);border-color:var(--ac);color:#fff}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+label{display:inline-flex;gap:5px;align-items:center}label[hidden]{display:none}
+label:has([type=checkbox]){border:1px solid var(--line);border-radius:99px;padding:4px 11px}label:has(:checked){border-color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+input[type=checkbox]{accent-color:var(--ac)}
+.week{display:grid;grid-template-columns:28px repeat(7,1fr);gap:3px;font-size:11px;text-align:center}
+.col{position:relative;height:1152px;border-radius:8px;overflow:hidden;cursor:pointer;background:repeating-linear-gradient(transparent 0 47px,var(--line) 47px 48px),var(--bg)}
+.col.sel{box-shadow:inset 0 0 0 2px var(--ac)}.hd{border-radius:8px}.hd.sel{background:var(--ac);color:#fff}
+.blk{position:absolute;overflow:hidden;color:#fff;border-radius:5px;line-height:1.3;box-shadow:inset 0 0 0 1px var(--card)}
+.key{font-size:13px}.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:5px}
+.item{border-left:5px solid;border-radius:10px;background:var(--bg);padding:8px 12px;margin:8px 0}
+.cell{min-height:28px;background:var(--bg);border-radius:4px;padding:1px;cursor:pointer;min-width:0}.cell.sel{box-shadow:inset 0 0 0 1px var(--ac)}.chip{color:#fff;border-radius:4px;font-size:11px;line-height:1.5;margin:1px 0;word-break:break-all}
+.week{grid-template-columns:28px repeat(7,minmax(0,1fr));gap:2px}
+.blk{font-size:12px;word-break:break-all;text-align:center;cursor:pointer}.blk.v{writing-mode:vertical-rl;text-orientation:upright;word-break:normal;white-space:nowrap;line-height:20px;text-align:start}
+</style></head><body><main id="app"></main>
+<dialog id="tm" style="color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;width:280px"><b id="tmn"></b><div class="row"><input id="tms" type="search" placeholder="이름 검색" aria-label="이름 검색" style="width:100%" oninput="document.querySelectorAll('#tml label').forEach(l=>l.hidden=!l.textContent.includes(this.value.trim()))"></div><div id="tml" class="row"></div><div id="tmm" role="alert"></div><div class="row" style="justify-content:flex-end"><button onclick="this.closest('dialog').close()">닫기</button><button class="p" id="tmsave">저장</button></div></dialog>
+<dialog id="dlg" style="color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;max-width:300px"><b id="dt"></b><p>오늘 이후의 합주 예약도 함께 취소돼요.</p><div class="row" style="justify-content:flex-end"><button onclick="this.closest('dialog').close()">닫기</button><button class="p" id="yes">삭제</button></div></dialog>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const S=['보컬','키보드','드럼','일렉','베이스'],U={'보컬':1,'위 키보드':1,'아래 키보드':1,'드럼':1,'일렉':2,'베이스':1},D='일월화수목금토';
+let db={users:{},teams:[],books:[],ses:{},allow:{}};
+try{const p=JSON.parse(localStorage.zemaPref||'{}');db.ses=p.ses||{};db.allow=p.allow||{}}catch(e){}
+firebase.initializeApp({apiKey:"AIzaSyBy8xLOmkNA7uFi1asUj4bH5B-U5QGwWeI",authDomain:"zema-timetable.firebaseapp.com",projectId:"zema-timetable",appId:"1:401751119885:web:d5ee14dcffa38dfbc8dd44"});
+const auth=firebase.auth(),fs=firebase.firestore();
+let last={books:{},teams:{}},stop=[],busy=false;
+function save(){try{localStorage.zemaPref=JSON.stringify({ses:db.ses,allow:db.allow})}catch(e){}
+ const w=fs.batch();let n=0;
+ for(const c of ['books','teams']){const now={};db[c].forEach((x,i)=>{x.id=x.id||Date.now()+'-t'+i;now[x.id]=JSON.stringify(x);if(last[c][x.id]!==now[x.id]){w.set(fs.collection(c).doc(x.id),JSON.parse(now[x.id]));n++}});
+  for(const id in last[c])if(!now[id]){w.delete(fs.collection(c).doc(id));n++}last[c]=now}
+ if(n)w.commit().catch(e=>alert('저장하지 못했어요. 새로고침 후 다시 해 주세요. '+e.code))}
+function refresh(){if(!me)return;const q='#app input, #team',key=e=>e.id||e.name+'|'+e.value,old={};
+ document.querySelectorAll(q).forEach(e=>old[key(e)]=e.type=='checkbox'?e.checked:e.value);render();
+ document.querySelectorAll(q).forEach(e=>{const v=old[key(e)];if(v===undefined)return;if(e.type=='checkbox')e.checked=v;else e.value=v})}
+function listen(){for(const c of ['books','teams','users'])stop.push(fs.collection(c).onSnapshot(s=>{const l=s.docs.map(d=>d.data());
+ if(c=='users')db.users=Object.fromEntries(l.map(u=>[u.name,1]));else{db[c]=l.sort((a,b)=>String(a.id).localeCompare(String(b.id)));last[c]=Object.fromEntries(l.map(x=>[x.id,JSON.stringify(x)]))}refresh()},e=>alertMsg('불러오지 못했어요: '+e.code)))}
+async function enter(user,n,code){const ref=fs.doc('users/'+user.uid);let p=(await ref.get()).data();
+ if(!p){if(!n||!code)throw{m:'처음 가입할 때는 가입 코드가 필요해요.'};
+  const nr=fs.doc('names/'+n),w=fs.batch();w.set(nr,{uid:user.uid});w.set(ref,{name:n,code});
+  try{await w.commit()}catch(e){throw{m:'가입 코드가 틀렸거나 이미 쓰는 이름이에요.'}}p={name:n}}
+ const adm=(await fs.doc('admins/'+user.uid).get()).exists;
+ if(p.name=='admin'&&!adm)throw{m:'관리자 등록이 필요해요. admins 컬렉션에 이 ID의 문서를 만들어 주세요: '+user.uid};
+ me=adm?'admin':p.name;mySes=db.ses[me]||'';msg='';render();listen()}
+async function alertMsg(t){msg=t;$('msg').textContent=t}
+function book(){let s=get('s'),e=get('e'),date=$('date').value;
+ let gap=(Date.parse($('ed').value||date)-Date.parse(date))/864e5;
+ if(!date||!s||!e||min(s)>=1440||gap<0)return alertMsg('날짜와 시간을 확인해 주세요. 시간은 18:00처럼 입력해 주세요.');
+ if(!gap&&e<s)gap=1;
+ e=String(+e.slice(0,2)+gap*24).padStart(2,'0')+e.slice(2);
+ if(min(e)<=min(s)||min(e)-min(s)>1440)return alertMsg('시간을 확인해 주세요. 한 번에 24시간까지 예약할 수 있어요.');
+ let base={s,e,who:me};
+ if(kind=='team'){const t=db.teams[$('team')?.value];if(me=='admin'&&!t)Object.assign(base,{team:'사용 불가',members:[]});else if(!t)return alertMsg('팀을 먼저 만들어 주세요.');else Object.assign(base,{team:t.name,members:t.members})}
+ else{base.units=vals('unit');base.allow=vals('allow');if(!base.units.length)return alertMsg('내가 쓸 자리를 골라 주세요.')}
+ const old=db.books.find(b=>b.id==edit);if(old)base.who=old.who;
+ const days=vals('dow').map(Number),until=$('until').value,dates=[];
+ if(!edit&&days.length){const from=$('from').value||date;if(!until||until<from)return alertMsg('반복 시작일과 종료일을 확인해 주세요.');for(let d=from;d<=until&&dates.length<100;d=add(d,1))if(days.includes(day(d).getDay()))dates.push(d)}else dates.push(date);
+ const ok=[],bad=[],warn=[];
+ dates.forEach((d,i)=>{const n={...base,date:d,id:edit||Date.now()+'-'+i},r=check(n);if(r.no)bad.push(d+' '+r.no);else{ok.push(n);if(r.warn)warn.push(d+' '+r.warn)}});
+ if(!ok.length)return alertMsg(bad[0]||'선택한 요일이 기간 안에 없어요.');
+ const key=JSON.stringify([base,dates,edit]);
+ if((bad.length||warn.length)&&pending!=key){pending=key;return alertMsg([...bad,...warn].join(' / ')+' 가능한 '+ok.length+'건을 잡으려면 한 번 더 눌러 주세요.')}
+ if(base.allow){db.allow=db.allow||{};db.allow[me]=base.allow}
+ db.books=db.books.filter(b=>b.id!=edit).concat(ok);save();sel=ok[0].date;edit=null;pending='';msg=ok.length+'건 예약했어요.';render()}
+function del(id){if(pending!='d'+id){pending='d'+id;return alertMsg('취소하려면 취소 버튼을 한 번 더 눌러 주세요.')}db.books=db.books.filter(b=>b.id!=id);save();msg='예약을 취소했어요.';render()}
+function mod(id){const b=db.books.find(x=>x.id==id);edit=id;sel=b.date;kind=b.team?'team':'solo';msg='수정할 내용을 고르고 저장해 주세요.';render();
+ $('s').value=b.s;$('e').value=hm(b.e);$('ed').value=add(b.date,Math.floor(b.e.slice(0,2)/24));
+ if(b.team)$('team').value=db.teams.findIndex(t=>t.name==b.team);else document.querySelectorAll('[name=unit],[name=allow]').forEach(c=>c.checked=b[c.name=='unit'?'units':'allow'].includes(c.value));$('form').scrollIntoView()}
+function mkteam(){const name=$('tn').value.trim(),members=vals('mem');if(!name||!members.length||db.teams.some(t=>t.name==name))return alertMsg('겹치지 않는 팀명과 팀원을 골라 주세요.');db.teams.push({name,members});save();msg='팀을 만들었어요.';render()}
+function showTeam(i){const t=db.teams[i],can=me=='admin'||t.members.includes(me),all=[...new Set([...t.members,...Object.keys(db.users)])];
+ $('tmn').textContent=t.name+' 팀원';$('tmm').textContent='';$('tms').value='';$('tms').hidden=$('tmsave').hidden=!can;
+ $('tml').innerHTML=can?all.map(u=>`<label><input type="checkbox" name="tm" value="${esc(u)}" ${t.members.includes(u)?'checked':''}>${esc(u)}</label>`).join(''):t.members.map(u=>`<span>${esc(u)}</span>`).join('');
+ $('tmsave').onclick=()=>{const m=vals('tm');if(!m.length){$('tmm').textContent='팀원이 한 명 이상 있어야 해요.';return}t.members=m;db.books.forEach(b=>{if(b.team==t.name)b.members=m});save();$('tm').close();render()};
+ $('tm').showModal()}
+function rmteam(i){const n=db.teams[i].name;$('dt').textContent="'"+n+"' 팀을 삭제하시겠습니까?";$('yes').onclick=()=>{const today=iso(new Date());db.books=db.books.filter(b=>b.team!=n||b.date<today);db.teams.splice(i,1);edit=null;save();$('dlg').close();render()};$('dlg').showModal()}
+const boxes=(n,list,on)=>list.map(x=>`<label><input type="checkbox" name="${n}" value="${esc(x)}" ${on?'checked':''}>${esc(x)}</label>`).join('');
+const get=p=>{const m=$(p).value.trim().match(/^(\d{1,2}):?(\d{2})$/);return m&&m[2]<60&&(m[1]<24||m[1]+m[2]=='2400')?m[1].padStart(2,'0')+':'+m[2]:''};
+function pick(k){const s=$('s').value,e=$('e').value,d=$('ed').value;kind=k;msg='';render();$('s').value=s;$('e').value=e;$('ed').value=d<sel?sel:d}
+function find(q){document.querySelectorAll('#mems label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q.trim().toLowerCase()))}
+function picked(){$('cnt').textContent=vals('mem').join(', ')||'아직 없어요'}
+function render(){const app=$('app');
+ if(!me){app.innerHTML=`<section class="login"><h1>zema</h1><p>동방 가기 전에, 시간표 먼저</p><div class="row"><input id="n" placeholder="이름"><input id="pw" type="password" placeholder="비밀번호 (6자 이상)"><input id="code" placeholder="가입 코드 (처음 한 번)"><button class="p" onclick="login()">로그인</button></div><div>학번 말고 나만 아는 비밀번호를 써 주세요.</div><div id="msg" role="alert"></div></section>`;return}
+ const now=new Date(),t=now.toTimeString().slice(0,5),today=iso(now),nw=Date.parse(today)/6e4+min(t),cur=db.books.filter(b=>A(b)<=nw&&nw<Z(b));
+ const start=add(sel,-((day(sel).getDay()+6)%7)),week=[0,1,2,3,4,5,6].map(i=>add(start,i));
+ const tb=n=>{const i=db.teams.findIndex(t=>t.name==n);return i<0?esc(n):`<button onclick="showTeam(${i})">${esc(n)}</button>`},name=b=>b.team?tb(b.team):esc(b.who)+' ('+b.units.join(', ')+')';
+ const lanes=[],cols=week.map(d=>{const st=Date.parse(d)/6e4,l=db.books.filter(b=>A(b)<st+1440&&Z(b)>st).map(b=>({...b,o:b,a:Math.max(A(b)-st,0),z:Math.min(Z(b)-st,1440)})).sort((x,y)=>x.a-y.a),ends=[];l.forEach(b=>{let i=ends.findIndex(e=>e<=b.a);if(i<0)i=ends.length;ends[i]=b.z;b._l=i});lanes.push(ends.length);
+  return`<div class="col ${d==sel?'sel':''}" onclick="info=null;sel='${d}';render()">${l.map(b=>`<div class="blk ${ends.length>1?'v':''}" onclick="event.stopPropagation();info='${b.id}';sel='${d}';render()" style="top:${b.a*.8}px;height:${(b.z-b.a)*.8}px;left:${b._l*100/ends.length}%;width:${100/ends.length}%;background:${paint(b.o,st+b.a,st+b.z)}">${esc(b.team||b.who)}</div>`).join('')}</div>`}).join('');
+ const list=db.books.filter(b=>A(b)<Date.parse(sel)/6e4+1440&&Z(b)>Date.parse(sel)/6e4).sort((a,b)=>A(a)-A(b)).map(b=>`<div class="item" style="border-color:${color(b)}"><b>${b.date<sel?'전날 ':''}${b.s}–${T(b.e)}</b> ${name(b)}${b.team?'':`<br>입장 허용: ${b.allow.join(', ')||'없음'}`}${mine(b)?`<div class="row"><button onclick="mod('${b.id}')">수정</button><button onclick="del('${b.id}')">취소</button></div>`:''}</div>`).join('')||'<p>예약이 없어요. 하루 종일 비어 있어요.</p>';
+ const teams=db.teams.map((x,i)=>[x,i]).filter(([x])=>me=='admin'||x.members.includes(me));
+ const notes=db.books.filter(b=>Z(b)>nw&&(b.team?(b.members||[]).includes(me):b.who==me)).sort((a,b)=>A(a)-A(b)).slice(0,10).map(b=>`<div>${b.date} ${b.s}~${T(b.e)} ${b.team?esc(b.team)+' 합주':'개인연습'}</div>`).join('');
+ app.innerHTML=`<div class="row top"><h1>zema</h1><b>${esc(me)}님</b><button onclick="logout()">로그아웃</button></div>
+<section class="now"><h2>지금 동방</h2>${cur.map(b=>`<div>${name(b)} ~${hm(b.e)}</div>`).join('')||'비어 있어요.'}</section>
+${notes?`<section><h2>내 알림</h2>${notes}</section>`:''}
+<section><div class="row"><button onclick="sel=add(sel,-7);render()">이전 주</button><button onclick="sel=add(sel,7);render()">다음 주</button><label>내 세션<select onchange="mySes=this.value;db.ses[me]=mySes;save();render()"><option value="" disabled ${mySes?'':'selected'}>선택하세요</option>${S.map(s=>`<option ${s==mySes?'selected':''}>${s}</option>`).join('')}</select></label></div>
+<h2>${[...new Set([week[0],week[6]].map(d=>d.slice(0,4)+'년 '+(+d.slice(5,7))+'월'))].join(' ~ ')}</h2>
+<div style="overflow-x:auto"><div class="week" style="grid-template-columns:28px ${lanes.map(n=>`minmax(${Math.max(38,n*22)}px,1fr)`).join(' ')}"><span></span>${week.map(d=>`<b class="hd ${d==sel?'sel':''}">${D[day(d).getDay()]}<br>${+d.slice(8)}</b>`).join('')}<div>${Array.from({length:24},(_,i)=>`<div style="height:48px">${i}시</div>`).join('')}</div>${cols}</div></div>
+${db.books.filter(b=>b.id==info).map(b=>`<div class="item" role="status" style="position:sticky;bottom:8px;border-color:${color(b)}"><b>${name(b)}</b><br>${b.date} ${b.s}부터 ${T(b.e)}까지</div>`).join('')}
+<div class="row key"><span style="--c:var(--red)">합주</span><span style="--c:var(--ac)">내 연습</span><span style="--c:var(--green)">참여 가능</span><span style="--c:var(--gray)">참여 불가</span></div></section>
+<section><h2>${sel} 예약 현황</h2>${list}</section>
+<section id="form"><h2>${edit?'예약 수정':'예약하기'}</h2>
+<div class="row"><button class="${kind=='solo'?'p':''}" onclick="pick('solo')">개인연습</button><button class="${kind=='team'?'p':''}" onclick="pick('team')">합주</button></div>
+<div class="row"><label>시작<input type="date" id="date" value="${sel}" onchange="sel=this.value||sel;pick(kind)"></label><input id="s" aria-label="시작 시간" placeholder="18:00" maxlength="5" size="6"></div><div class="row"><label>끝<input type="date" id="ed" value="${sel}"></label><input id="e" aria-label="끝 시간" placeholder="20:00" maxlength="5" size="6"></div>
+${kind=='solo'?`<div class="row">내 자리: ${Object.keys(U).map(u=>boxes('unit',[u],u==(mySes=='키보드'?'위 키보드':mySes))).join('')}</div><div class="row">들어와도 되는 세션: ${S.map(s=>boxes('allow',[s],!db.allow?.[me]||db.allow[me].includes(s))).join('')}</div><div class="row"><button onclick="document.querySelectorAll('[name=allow]').forEach(c=>c.checked=true)">모두 허용</button><button onclick="document.querySelectorAll('[name=allow]').forEach(c=>c.checked=false)">모두 해제</button></div>`:`<div class="row"><select id="team">${teams.map(([x,i])=>`<option value="${i}">${esc(x.name)}</option>`).join('')}${me=='admin'?'<option value="-1">동방 사용 불가</option>':''}</select></div>`}
+<div ${edit?'hidden':''}><div class="row">매주 반복: ${[...D].map((d,i)=>`<label><input type="checkbox" name="dow" value="${i}">${d}</label>`).join('')}</div><div class="row">반복 시작일<input type="date" id="from" value="${sel}"></div><div class="row">반복 종료일<input type="date" id="until"></div></div>
+<div class="row"><button class="p" onclick="book()">${edit?'저장':'예약'}</button>${edit?`<button onclick="edit=null;msg='';render()">수정 그만두기</button>`:''}</div><div id="msg" role="alert">${esc(msg)}</div></section>
+<section><h2>팀</h2>${teams.map(([x,i])=>`<div class="row">${tb(x.name)} ${x.members.map(esc).join(', ')}<button onclick="rmteam(${i})">삭제</button></div>`).join('')}
+<div class="row"><input id="tn" placeholder="새 팀명"></div><div class="row"><input type="search" placeholder="팀원 이름 검색" aria-label="팀원 이름 검색" oninput="find(this.value)" style="width:100%"></div><div id="mems" class="row" onchange="picked()">${boxes('mem',Object.keys(db.users))}</div><p>선택한 팀원: <b id="cnt">아직 없어요</b></p><button onclick="mkteam()">팀 만들기</button></section>`}
+render();
+</script></body></html>
